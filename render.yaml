@@ -1,0 +1,40 @@
+# Render Blueprint for the hosted demo: the API (Docker) and the React frontend
+# (static site), both on Render's free tier. The database is TiDB Cloud Starter
+# (free, MySQL-compatible), so DATABASE_URL is entered in the Render dashboard
+# and never committed. See "Deployment" in README.md.
+services:
+  - type: web
+    name: bibliotech-api
+    runtime: docker
+    plan: free
+    region: virginia
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health
+    envVars:
+      - key: DATABASE_URL
+        sync: false # prompted for when the Blueprint is created
+      - key: SECRET_KEY
+        generateValue: true
+      - key: CORS_ORIGINS
+        value: https://bibliotech-demo.onrender.com
+      - key: SEED_DEMO_DATA
+        value: "true"
+
+  - type: web
+    name: bibliotech-demo
+    runtime: static
+    rootDir: frontend
+    buildCommand: npm ci && npm run build
+    staticPublishPath: dist
+    routes:
+      # Client-side routing: serve index.html for /books/..., /login, etc.
+      - type: rewrite
+        source: /*
+        destination: /index.html
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: VITE_API_URL
+        value: https://bibliotech-api.onrender.com
+      - key: VITE_DEMO_LOGIN
+        value: "true"

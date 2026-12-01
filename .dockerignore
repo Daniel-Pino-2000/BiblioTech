@@ -2,9 +2,13 @@
 __pycache__/
 *.pyc
 .pytest_cache/
+.mypy_cache/
 .git/
+.github/
+.idea/
 .env
 tests/
-frontend/node_modules/
-frontend/dist/
+frontend/
+docs/
+scripts/
 *.db
