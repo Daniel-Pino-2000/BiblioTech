@@ -97,7 +97,7 @@ def discount_books_by_publisher(db: Session, publisher: str, discount: float):
     books = db.query(Book).filter(Book.publisher == publisher).all()
 
     for book in books:
-        book.price = book.price * discount_factor # type: ignore
+        book.price = book.price * discount_factor
 
     db.commit()
 

@@ -242,7 +242,7 @@ def validate_wishlist(db: Session, wishlist_id: int) -> Wishlist | None:
     return wishlist
 
 
-def duplicated_wishlist(db: Session, user_id, name: str) -> Wishlist | None:
+def duplicated_wishlist(db: Session, user_id: int, name: str) -> None:
     """
     Check if a wishlist with the same name already exists for a user.
 

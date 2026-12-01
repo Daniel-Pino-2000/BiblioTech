@@ -1,9 +1,14 @@
-from sqlalchemy import Column, Integer, ForeignKey, DateTime
-from sqlalchemy.sql import func
-from sqlalchemy.orm import relationship
 from datetime import datetime
+from typing import TYPE_CHECKING
+
+from sqlalchemy import DateTime, ForeignKey
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+from sqlalchemy.sql import func
 
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.models.book import Book
 
 
 class Rating(Base):
@@ -12,28 +17,19 @@ class Rating(Base):
 
     __tablename__ = "ratings"
 
-    id = Column(Integer, primary_key=True, index=True)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
 
-    user_id = Column(
-        Integer,
-        ForeignKey("users.id", ondelete="CASCADE"),
-        nullable=False
-    )
+    user_id: Mapped[int] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
 
-    book_id = Column(
-        Integer,
-        ForeignKey("books.id", ondelete="CASCADE"),
-        nullable=False
-    )
+    book_id: Mapped[int] = mapped_column(ForeignKey("books.id", ondelete="CASCADE"))
 
-    rating = Column(Integer, nullable=False)
+    rating: Mapped[int]
 
-    created_at = Column(
+    # Filled in by the database on insert.
+    created_at: Mapped[datetime] = mapped_column(
         DateTime(timezone=True),
-        server_default=func.now()
+        server_default=func.now(),
+        nullable=True,
     )
 
-    book = relationship(
-        "Book",
-        back_populates="ratings"
-    )
+    book: Mapped["Book"] = relationship(back_populates="ratings")

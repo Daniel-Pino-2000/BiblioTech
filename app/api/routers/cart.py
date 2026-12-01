@@ -8,6 +8,7 @@ from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from sqlalchemy import text
 from app.api.deps import get_db, get_current_user
+from app.models.cart import CartItem
 from app.models.user import User
 from app.services import cart_service
 from app.schemas.cart import CartResponse
@@ -46,7 +47,7 @@ def list_cart_items(
     result = db.execute(query, {"uid": user_id}).fetchone()
     user_name = result[0] if result else "Unknown User"
 
-    aggregated_items = {}
+    aggregated_items: dict[int, CartItem] = {}
     for item in cart.items:
         if item.book_id in aggregated_items:
             # Add to the existing quantity instead of making a new row, accounts for duplicate database entries

@@ -14,7 +14,6 @@ from sqlalchemy import func
 from app.models.rating import Rating
 from app.models.comment import Comment
 from app.services.users_service import get_user_by_id
-from typing import cast
 
 # Constants used for error handling across the service layer
 USER_NOT_FOUND = "USER_NOT_FOUND"
@@ -52,7 +51,7 @@ def create_rating(db: Session, user_id: int, book_id: int, rating_value: int):
 
     # If rating exists → update the existing record
     if existing_rating:
-        cast(Rating, existing_rating).rating = rating_value  # type:ignore[attr-defined]
+        existing_rating.rating = rating_value
         db.commit()
         db.refresh(existing_rating)
         return existing_rating

@@ -67,7 +67,7 @@ def _register_and_login(client, username="alice", password="hunter22", is_admin=
     if is_admin:
         db = TestingSessionLocal()
         try:
-            user = db.query(User).filter(User.username == username).first()
+            user = db.query(User).filter(User.username == username).one()
             user.is_admin = True
             db.commit()
         finally:
