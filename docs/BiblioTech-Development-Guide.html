@@ -201,7 +201,7 @@
   </div>
   <div class="meta">
     <div>Repository: github.com/Daniel-Pino-2000/BiblioTech</div>
-    <div>Generated: August 2026</div>
+    <div>Generated: August 2026 · Updated: December 2026 (type checking, deployment)</div>
     <div>Prepared by Claude, working alongside the project's author</div>
   </div>
 </div>
@@ -217,10 +217,12 @@
 <div class="toc-item"><span class="toc-num">7</span> Automated testing — why, and how this project does it</div>
 <div class="toc-item"><span class="toc-num">8</span> Docker, from zero: what it is and how this project uses it</div>
 <div class="toc-item"><span class="toc-num">9</span> Continuous integration (CI)</div>
-<div class="toc-item"><span class="toc-num">10</span> The frontend: how it talks to the backend</div>
-<div class="toc-item"><span class="toc-num">11</span> Mistakes made and fixed along the way — real lessons</div>
-<div class="toc-item"><span class="toc-num">12</span> A playbook for building your own version of this</div>
-<div class="toc-item"><span class="toc-num">13</span> Appendix: commands, tech stack, folder structure</div>
+<div class="toc-item"><span class="toc-num">10</span> Static type checking with mypy</div>
+<div class="toc-item"><span class="toc-num">11</span> Deployment: Render + TiDB Cloud, for $0/month</div>
+<div class="toc-item"><span class="toc-num">12</span> The frontend: how it talks to the backend</div>
+<div class="toc-item"><span class="toc-num">13</span> Mistakes made and fixed along the way — real lessons</div>
+<div class="toc-item"><span class="toc-num">14</span> A playbook for building your own version of this</div>
+<div class="toc-item"><span class="toc-num">15</span> Appendix: commands, tech stack, folder structure</div>
 
 
 <!-- ============ 1 ============ -->
@@ -231,6 +233,11 @@ and search a catalog, read and leave ratings/comments, keep a shopping cart, mai
 wishlists, and manage their profile. An admin account can add new books and run
 publisher-wide discounts. Under the hood it's a FastAPI REST API backed by MySQL, with a
 React/TypeScript single-page app as the frontend.</p>
+
+<p>It's deployed and public: the app runs at <strong>bibliotech-demo.onrender.com</strong>
+and the API's interactive docs at <strong>bibliotech-api-l96n.onrender.com/docs</strong>. A
+shared demo account (<code>demo</code> / <code>bibliotech-demo</code>) lets anyone log in
+without signing up. Section 11 explains how it's hosted.</p>
 
 <p>It started as a course project for <strong>CEN 4010 — Software Engineering</strong>, built
 around a Scrum-style feature breakdown (a router, service, and set of models per domain:
@@ -294,7 +301,7 @@ building a frontend required them.</td></tr>
 <tr><td><strong>7. Migrations</strong></td><td>Replaced <code>Base.metadata.create_all()</code>
 with Alembic — a real, versioned migration history.</td><td>Needed a stable schema
 (everything above had to land first) before generating the initial migration.</td></tr>
-<tr class="alt"><td><strong>8. Tests</strong></td><td>27 pytest tests covering auth,
+<tr class="alt"><td><strong>8. Tests</strong></td><td>27 pytest tests (32 today) covering auth,
 cross-user authorization boundaries, and every domain.</td><td>Tests are only meaningful
 once there's real behavior (auth, ownership checks) worth protecting against regression.</td></tr>
 <tr><td><strong>9. Docker + CI</strong></td><td>Dockerfile, docker-compose (API + MySQL),
@@ -307,6 +314,15 @@ time the API changed underneath it.</td></tr>
 <tr><td><strong>11. Documentation</strong></td><td>README, in-code docstrings, this guide.</td>
 <td>Documentation describes a finished, working thing — writing it earlier means rewriting
 it later anyway.</td></tr>
+<tr class="alt"><td><strong>12. Type checking</strong></td><td>Converted the ORM models to
+SQLAlchemy 2.0's typed <code>Mapped[...]</code> style and added mypy to CI.</td><td>Types
+only pay off once the code they describe has settled; converting a moving target means
+doing it twice.</td></tr>
+<tr><td><strong>13. Deployment</strong></td><td>Production config (env-driven database URL,
+health check, CORS), a demo-data seed, a Render Blueprint, TiDB Cloud as the database, and
+a CI job that runs the migrations against a real TiDB server.</td><td>Deploying last meant
+deploying a project that was already tested, typed and containerized, so the only new
+problems were hosting problems.</td></tr>
 </table>
 
 <div class="callout note">
@@ -508,14 +524,21 @@ every query, and it translates between the two. A model like:</p>
 
 <pre><code>class Book(Base):
     __tablename__ = "books"
-    id = Column(Integer, primary_key=True)
-    title = Column(String(255), nullable=False)
-    price = Column(DECIMAL(10, 2), nullable=False)
-    author_id = Column(Integer, ForeignKey("authors.id"))
-    author = relationship("Author", back_populates="books")</code></pre>
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    title: Mapped[str] = mapped_column(String(255))
+    price: Mapped[Decimal] = mapped_column(DECIMAL(10, 2))
+    year_published: Mapped[int | None]
+    author_id: Mapped[int | None] = mapped_column(
+        ForeignKey("authors.id", ondelete="SET NULL")
+    )
+    author: Mapped["Author | None"] = relationship(back_populates="books")</code></pre>
 
 <p>declares both the table's shape (columns, types, constraints) and its relationships to
-other tables. <code>db.query(Book).filter(Book.genre == "Systems").all()</code> becomes a
+other tables. This is SQLAlchemy 2.0's typed style: the Python type in <code>Mapped[...]</code>
+also sets the column's nullability (<code>int | None</code> means the column allows NULL),
+and it tells a type checker that <code>book.price</code> is a <code>Decimal</code> and
+<code>book.author</code> may be <code>None</code>. Section 10 covers why the project moved to
+this style. <code>db.query(Book).filter(Book.genre == "Systems").all()</code> becomes a
 real <code>SELECT</code> statement, and <code>book.author.first_name</code> triggers a
 second query (or a join, depending on how it's loaded) instead of you writing that join by
 hand.</p>
@@ -553,14 +576,17 @@ SQLite database first (<code>DATABASE_URL=sqlite:///./_check.db alembic upgrade 
 even though production runs MySQL. It's not a perfect substitute for testing against the
 real engine, but it catches ordering bugs (a foreign key referencing a table that hasn't
 been created yet) and typos without needing a MySQL server running locally. The GitHub
-Actions workflow does the same thing on every push.
+Actions workflow does the same thing on every push, and since the project was deployed it
+also applies the migrations to a real TiDB server (Section 9). In both places
+<code>alembic check</code> then confirms the models and the migrations still describe the
+same schema.
 </div>
 
 
 <!-- ============ 7 ============ -->
 <h1>7. Automated testing — why, and how this project does it</h1>
 
-<p>The 27 tests in <code>tests/</code> exist to answer one question automatically, every
+<p>The 32 tests in <code>tests/</code> exist to answer one question automatically, every
 time the code changes: <em>did I just break something that used to work?</em> Without
 tests, that question only gets answered by manually clicking through the app — which is
 slow, easy to skip under deadline pressure, and never covers every edge case (particularly
@@ -600,6 +626,12 @@ exists specifically to prove the authorization work actually holds:</p>
 suite that only checks the happy path would never have caught the IDOR bug mentioned in
 Section 5.</p>
 
+<p>Deployment added five more tests. Three cover the demo seed: running it twice inserts
+nothing new, the demo account can log in and search, and a tampered demo account (wrong
+password, admin flag set) is restored on the next run. Two cover the <code>/health</code>
+endpoint: it returns 200 when the database answers, and 503 without leaking the
+database error when it doesn't.</p>
+
 
 <!-- ============ 8 ============ -->
 <h1>8. Docker, from zero: what it is and how this project uses it</h1>
@@ -637,8 +669,9 @@ containers that need to run together — in this project, the API and a MySQL da
 how they're networked and configured, so <code>docker compose up</code> starts the whole
 stack with one command.</td></tr>
 <tr><td><strong>Registry</strong></td><td>A place images are stored and pulled from (Docker
-Hub is the default public one). Deploy platforms like Railway build your image and run it
-without you ever pushing to a registry yourself.</td></tr>
+Hub is the default public one). Deploy platforms like Render (which hosts this project, see
+Section 11) build your image from the repository and run it without you ever pushing to a
+registry yourself.</td></tr>
 </table>
 
 <h2>This project's Dockerfile, annotated</h2>
@@ -647,20 +680,30 @@ without you ever pushing to a registry yourself.</td></tr>
 
 WORKDIR /app                       # everything below happens in /app inside the container
 
-RUN apt-get update \               # OS-level packages PyMySQL's C extension needs to build
-    && apt-get install -y --no-install-recommends default-libmysqlclient-dev build-essential \
-    && rm -rf /var/lib/apt/lists/*
-
 COPY requirements.txt .            # copied separately from the rest of the code on purpose --
 RUN pip install --no-cache-dir -r requirements.txt   # see callout below
-
+                                   # (runtime deps only; PyMySQL is pure Python, so
+                                   #  no compiler or MySQL headers are needed)
 COPY alembic.ini .
 COPY alembic ./alembic
 COPY app ./app
 
+RUN useradd --create-home --uid 10001 appuser
+USER appuser                       # don't run the server as root inside the container
+
+ENV PORT=8000                      # the host can override it (Render sets its own)
 EXPOSE 8000                        # documents which port the app listens on
 
-CMD ["sh", "-c", "alembic upgrade head && uvicorn app.main:app --host 0.0.0.0 --port 8000"]</code></pre>
+# on every start: migrate, seed demo data (only if SEED_DEMO_DATA=true), then serve
+CMD ["sh", "-c", "alembic upgrade head &amp;&amp; python -m app.seed &amp;&amp; \
+     exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT} \
+     --proxy-headers --forwarded-allow-ips='*'"]</code></pre>
+
+<p>Two details in that last line matter once the app is behind a hosting platform.
+<code>exec</code> replaces the shell with Uvicorn, so the platform's stop signal reaches the
+server directly and it shuts down cleanly. <code>--proxy-headers</code> makes Uvicorn trust
+the platform's proxy about the original request being HTTPS, so any redirect FastAPI issues
+keeps <code>https://</code>.</p>
 
 <div class="callout tip">
 <span class="label">Why requirements.txt is copied before the rest of the code</span>
@@ -717,12 +760,12 @@ inside a running container — useful for poking around when something's not beh
 expected.</td></tr>
 </table>
 
-<div class="callout warn">
-<span class="label">Honest note</span>
-Docker wasn't installed in the environment this project was actually built and tested in,
-so <code>docker compose up</code> for this specific repo was written carefully and reviewed,
-but never run end-to-end during development. Everything else in this guide was verified
-directly. If you hit an issue running it, that's the first place to look.
+<div class="callout note">
+<span class="label note">Verified since the first edition</span>
+When this guide was first written, Docker wasn't installed where the project was built, so
+the Docker setup had been reviewed but never run. It has been run since: the image was
+tested end to end against TiDB v8.5.4, <code>docker compose up</code> was run with MySQL
+8.4, CI builds the image on every pull request, and the same image runs the live demo.
 </div>
 
 
@@ -732,15 +775,25 @@ directly. If you hit an issue running it, that's the first place to look.
 <p>CI means: every time code is pushed, a server automatically runs your checks (tests,
 builds, linters) and tells you whether it's still healthy — without anyone having to
 remember to run them by hand. This project's pipeline (<code>.github/workflows/ci.yml</code>,
-running on GitHub Actions) does three things on every push or pull request to
+running on GitHub Actions) runs three jobs in parallel on every push or pull request to
 <code>main</code>:</p>
 
 <ol>
-<li>Installs backend dependencies and runs <code>pytest</code>.</li>
-<li>Validates that Alembic migrations apply cleanly against a scratch SQLite database.</li>
-<li>Installs frontend dependencies and runs <code>npm run build</code>, catching any
-TypeScript error that would otherwise only surface when someone tried to deploy.</li>
+<li><strong>Backend tests.</strong> Installs the dev dependencies, runs <code>mypy</code>
+(Section 10), applies the Alembic migrations to a scratch SQLite database and runs
+<code>alembic check</code>, then runs <code>pytest</code>.</li>
+<li><strong>TiDB and Docker.</strong> Starts a real TiDB server (the same database engine
+the live demo uses) as a service container, applies the migrations to it, runs
+<code>alembic check</code> against it, runs the demo seed twice to prove it's idempotent,
+and finally builds the production Docker image.</li>
+<li><strong>Frontend build.</strong> Installs frontend dependencies and runs
+<code>npm run build</code>, catching any TypeScript error that would otherwise only surface
+when someone tried to deploy.</li>
 </ol>
+
+<p>The second job exists because SQLite is a stand-in, not the real thing. A migration that
+SQLite accepts can still fail on the production engine (column defaults and types are the
+usual suspects), and that failure would only show up when the live container starts.</p>
 
 <p>The value isn't really about catching mistakes <em>you'd</em> make — it's a safety net
 for the version of the project where more than one person is contributing, or where enough
@@ -750,7 +803,121 @@ of a manual re-verification every time.</p>
 
 
 <!-- ============ 10 ============ -->
-<h1>10. The frontend: how it talks to the backend</h1>
+<h1>10. Static type checking with mypy</h1>
+
+<p>Python doesn't enforce type annotations at runtime: <code>def total(price: Decimal)</code>
+will happily accept a string. A <strong>static type checker</strong> like mypy reads the
+annotations and checks every call and attribute access <em>without running the code</em>,
+so a whole class of mistakes (passing <code>None</code> where a value is required, calling
+a method that doesn't exist, returning the wrong type) is caught in CI instead of in
+production.</p>
+
+<h2>Why the models had to change first</h2>
+
+<p>The models were originally written in SQLAlchemy's older style,
+<code>price = Column(DECIMAL(10, 2))</code>. To a type checker that attribute is a
+<code>Column</code> object, not a number, so checking any code that used a model told mypy
+very little. SQLAlchemy 2.0's <code>Mapped[...]</code> style (shown in Section 6) fixes that:
+<code>book.price</code> is a <code>Decimal</code>, and <code>book.author</code> is
+<code>Author | None</code>, so forgetting the <code>None</code> case becomes a checker error.</p>
+
+<div class="callout warn">
+<span class="label">The trap in converting</span>
+In the typed style, <code>Mapped[int]</code> means NOT NULL. Several columns in the existing
+migration were nullable even though the app always fills them, so converting them naively
+would have silently changed the schema. The conversion kept the schema identical by writing
+<code>nullable=True</code> explicitly where the migration had it, and
+<code>alembic check</code> (which compares the models with the migrations) proved nothing
+drifted.
+</div>
+
+<h2>How it's configured</h2>
+
+<p><code>mypy.ini</code> checks <code>app</code>, <code>scripts</code>, <code>alembic</code>
+and <code>tests</code> with these settings:</p>
+
+<pre><code>[mypy]
+python_version = 3.13
+files = app, scripts, alembic, tests
+check_untyped_defs = True      # also check functions that have no annotations
+warn_unused_ignores = True     # a "# type: ignore" that's no longer needed is an error
+warn_redundant_casts = True
+strict_equality = True         # e.g. comparing an int to a str is flagged</code></pre>
+
+<p>Turning it on produced a handful of small fixes rather than crashes: a couple of
+<code># type: ignore</code> comments and a <code>cast</code> that were no longer needed, a
+dictionary that needed an explicit type, and service functions that gained parameter and
+return annotations. Running it is one command, <code>mypy</code>, and CI runs it on every
+pull request.</p>
+
+
+<!-- ============ 11 ============ -->
+<h1>11. Deployment: Render + TiDB Cloud, for $0/month</h1>
+
+<table>
+<tr><th style="width:18%">Piece</th><th style="width:32%">Where it runs</th><th>Notes</th></tr>
+<tr><td><strong>Frontend</strong></td><td>Render static site
+(<code>bibliotech-demo.onrender.com</code>)</td><td>Built from <code>frontend/</code> on
+every deploy. The API's URL is baked in at build time.</td></tr>
+<tr class="alt"><td><strong>API</strong></td><td>Render free web service, built from the
+Dockerfile (<code>bibliotech-api-l96n.onrender.com</code>)</td><td>Health check on
+<code>/health</code>. Sleeps after 15 minutes without traffic.</td></tr>
+<tr><td><strong>Database</strong></td><td>TiDB Cloud Starter</td><td>MySQL-compatible, so
+the same SQLAlchemy/PyMySQL code and Alembic migrations work unchanged.</td></tr>
+</table>
+
+<h2>Infrastructure as code: render.yaml</h2>
+
+<p>Both Render services are declared in <code>render.yaml</code>, a Render "Blueprint", so
+the hosting setup is versioned and reviewed like any other code. Pushes to the deployed
+branch redeploy automatically. Secrets never go in that file: <code>DATABASE_URL</code> is
+marked <code>sync: false</code>, so Render asks for it in its dashboard when the Blueprint
+is created, and <code>SECRET_KEY</code> (which signs the JWTs) is generated by Render.</p>
+
+<h2>Why TiDB Cloud</h2>
+
+<p>The project was built for MySQL, and free MySQL hosting is scarce. TiDB speaks the MySQL
+protocol, so nothing in the app had to change. Its free tier doesn't expire, unlike Render's
+own free Postgres, which would also have meant switching database engines. One requirement
+is that TiDB Cloud only accepts encrypted (TLS) connections, so the connection string ends
+with <code>?ssl_ca=/etc/ssl/certs/ca-certificates.crt</code>, pointing PyMySQL at the
+certificate bundle that ships in the Docker image.</p>
+
+<h2>What happens when the API container starts</h2>
+
+<ol>
+<li><code>alembic upgrade head</code> brings the database schema up to date. Render's free
+tier has no separate pre-deploy step, so this runs on every start; it's a no-op when the
+schema is already current.</li>
+<li><code>python -m app.seed</code> adds the demo catalog (28 real technical books) and the
+shared <code>demo</code> account, but only when <code>SEED_DEMO_DATA=true</code>. It matches
+books by ISBN and authors by name, so it only inserts what's missing. It also resets the
+demo account's password and admin flag on every run, so the account always works with the
+published password and is never an admin.</li>
+<li>Uvicorn starts on the port Render provides. Render calls <code>/health</code>, which
+runs <code>SELECT 1</code> against the database, and only sends traffic once it answers.</li>
+</ol>
+
+<h2>Living with a free tier</h2>
+
+<p>A free Render instance goes to sleep after 15 minutes without traffic, and the next
+request waits up to about a minute while it wakes. Rather than let the first visitor think
+the site is broken, the frontend's fetch wrapper notices any request still pending after 3
+seconds and shows a banner explaining that the server is waking up. The login page also has
+a one-click button for the demo account.</p>
+
+<div class="callout tip">
+<span class="label">CORS and build-time URLs, together</span>
+The frontend and the API live on different origins, so two settings have to agree: the
+API's <code>CORS_ORIGINS</code> must list the frontend's URL, and the frontend's
+<code>VITE_API_URL</code> must be the API's URL. Vite bakes <code>VITE_API_URL</code> into
+the JavaScript bundle at build time, so changing it means rebuilding the frontend, not just
+restarting it. Section 13 has the mistake that taught this.
+</div>
+
+
+<!-- ============ 12 ============ -->
+<h1>12. The frontend: how it talks to the backend</h1>
 
 <p>The frontend is a React + TypeScript single-page app built with Vite, using React Router
 for client-side navigation. It never touches the database directly — every piece of data on
@@ -796,8 +963,8 @@ Resource Sharing). <code>app/main.py</code> explicitly allows the frontend's ori
 variable so it can be updated per-environment without a code change.</p>
 
 
-<!-- ============ 11 ============ -->
-<h1>11. Mistakes made and fixed along the way — real lessons</h1>
+<!-- ============ 13 ============ -->
+<h1>13. Mistakes made and fixed along the way — real lessons</h1>
 
 <p>Every one of these actually happened during this project's development. They're included
 because the lesson from a real bug sticks better than a hypothetical one.</p>
@@ -840,9 +1007,19 @@ they were accessing. <strong>Lesson:</strong> "does it work" and "is it secure" 
 different questions, and only one of them is obvious from clicking around the app
 yourself.</p>
 
+<h3>6. A frontend calling an API that didn't exist</h3>
+<p><code>render.yaml</code> assumed the API would live at
+<code>bibliotech-api.onrender.com</code>. That name was already taken on Render, so Render
+gave the service <code>bibliotech-api-l96n.onrender.com</code> instead, and the first
+frontend build was baked with the wrong address. The fix was a one-line change to
+<code>VITE_API_URL</code> in <code>render.yaml</code>, which triggered a rebuild.
+<strong>Lesson:</strong> a hosting platform's URLs are assigned, not chosen, so check what
+you actually got before wiring services together. And remember which settings are read at
+build time: those need a rebuild, not a restart.</p>
 
-<!-- ============ 12 ============ -->
-<h1>12. A playbook for building your own version of this</h1>
+
+<!-- ============ 14 ============ -->
+<h1>14. A playbook for building your own version of this</h1>
 
 <p>If you're starting a similar project from scratch, here's a condensed, opinionated order
 of operations, distilled from the timeline in Section 2:</p>
@@ -890,27 +1067,29 @@ what separates a working prototype from production-shaped code.
 </div>
 
 
-<!-- ============ 13 ============ -->
-<h1>13. Appendix: commands, tech stack, folder structure</h1>
+<!-- ============ 15 ============ -->
+<h1>15. Appendix: commands, tech stack, folder structure</h1>
 
 <h2>Tech stack</h2>
 <table>
 <tr><th style="width:22%">Layer</th><th>Tools</th></tr>
 <tr><td>API</td><td>FastAPI, Pydantic v2, Uvicorn</td></tr>
-<tr class="alt"><td>ORM / DB</td><td>SQLAlchemy 2.0, MySQL, Alembic</td></tr>
+<tr class="alt"><td>ORM / DB</td><td>SQLAlchemy 2.0 (typed <code>Mapped[]</code> models), MySQL / TiDB, Alembic</td></tr>
 <tr><td>Auth</td><td>JWT (python-jose), bcrypt (passlib)</td></tr>
-<tr class="alt"><td>Testing</td><td>pytest, httpx, SQLite (test-only)</td></tr>
+<tr class="alt"><td>Testing &amp; typing</td><td>pytest, httpx, SQLite (test-only), mypy</td></tr>
 <tr><td>Frontend</td><td>React, TypeScript, Vite, React Router</td></tr>
-<tr class="alt"><td>Infra</td><td>Docker Compose, GitHub Actions</td></tr>
+<tr class="alt"><td>Infra</td><td>Docker, Docker Compose, GitHub Actions, Render, TiDB Cloud</td></tr>
 </table>
 
 <h2>Everyday commands</h2>
 <pre><code># Backend
 python -m venv .venv &amp;&amp; .venv\Scripts\activate
-pip install -r requirements.txt
+pip install -r requirements-dev.txt   # runtime deps + pytest, httpx, mypy
 alembic upgrade head
+python -m app.seed --force    # optional: demo books + the demo account
 uvicorn app.main:app --reload
 pytest
+mypy
 
 # Frontend
 cd frontend &amp;&amp; npm install &amp;&amp; npm run dev
@@ -929,8 +1108,9 @@ alembic upgrade head</code></pre>
 
 <h2>Folder structure</h2>
 <pre><code>app/
-  main.py              FastAPI app, CORS, router registration
-  database.py          engine/session setup
+  main.py              FastAPI app, CORS, router registration, /health
+  database.py          engine/session setup (DATABASE_URL from the environment)
+  seed.py              idempotent demo data: 28 books + the demo account
   core/security.py     password hashing, JWT encode/decode
   api/
     deps.py            get_db, get_current_user, get_current_admin_user
@@ -941,6 +1121,9 @@ alembic upgrade head</code></pre>
 alembic/               versioned schema migrations
 tests/                 pytest suite (isolated SQLite per test)
 scripts/make_admin.py  CLI-only admin grant (no HTTP equivalent)
+render.yaml            Render Blueprint: the API and frontend services
+mypy.ini               type checker settings
+requirements*.txt      runtime deps / dev + test deps
 frontend/src/
   api/                 typed fetch client + one module per resource
   context/             AuthContext (JWT + current user)
