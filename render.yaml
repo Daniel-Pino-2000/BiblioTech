@@ -34,7 +34,9 @@ services:
     envVars:
       - key: NODE_VERSION
         value: "22"
+      # The API's public URL as Render assigned it (the plain name was taken,
+      # so Render added a suffix). Baked into the bundle at build time.
       - key: VITE_API_URL
-        value: https://bibliotech-api.onrender.com
+        value: https://bibliotech-api-l96n.onrender.com
       - key: VITE_DEMO_LOGIN
         value: "true"
