@@ -1,4 +1,5 @@
 import { Route, Routes } from "react-router-dom";
+import { ApiWakeNotice } from "./components/ApiWakeNotice";
 import { NavBar } from "./components/NavBar";
 import { ProtectedRoute } from "./components/ProtectedRoute";
 import { BooksPage } from "./pages/BooksPage";
@@ -14,6 +15,7 @@ function App() {
   return (
     <div className="app-shell">
       <NavBar />
+      <ApiWakeNotice />
       <main className="app-main">
         <Routes>
           <Route path="/" element={<BooksPage />} />

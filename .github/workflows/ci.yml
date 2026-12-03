@@ -17,19 +17,80 @@ jobs:
         with:
           python-version: "3.13"
           cache: "pip"
+          cache-dependency-path: requirements*.txt
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: pip install -r requirements-dev.txt
+
+      - name: Type check (mypy)
+        run: mypy
 
       - name: Validate Alembic migrations apply cleanly
         env:
           DATABASE_URL: "sqlite:///./ci_migration_check.db"
-        run: alembic upgrade head
+        run: |
+          alembic upgrade head
+          alembic check
 
       - name: Run tests
         env:
           SECRET_KEY: ci-test-secret-key
         run: pytest -v
+
+  # The hosted demo runs on TiDB Cloud Starter (MySQL-compatible), so check
+  # the migrations, the model/migration match and the demo seed against a real
+  # TiDB, then make sure the production image builds.
+  tidb-and-docker:
+    runs-on: ubuntu-latest
+    services:
+      tidb:
+        image: pingcap/tidb:v8.5.4
+        ports:
+          - 4000:4000
+    env:
+      DATABASE_URL: "mysql+pymysql://root:@127.0.0.1:4000/bibliotech"
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+          cache: "pip"
+          cache-dependency-path: requirements*.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Wait for TiDB and create the database
+        shell: python
+        run: |
+          import time
+          import pymysql
+
+          for _ in range(60):
+              try:
+                  conn = pymysql.connect(host="127.0.0.1", port=4000, user="root")
+                  break
+              except pymysql.err.OperationalError:
+                  time.sleep(2)
+          else:
+              raise SystemExit("TiDB did not start in time")
+          conn.cursor().execute("CREATE DATABASE IF NOT EXISTS bibliotech")
+
+      - name: Apply migrations
+        run: alembic upgrade head
+
+      - name: Models match migrations
+        run: alembic check
+
+      - name: Seed demo data twice (must be idempotent)
+        run: |
+          python -m app.seed --force
+          python -m app.seed --force
+
+      - name: Build the API image
+        run: docker build -t bibliotech-api .
 
   frontend-build:
     runs-on: ubuntu-latest

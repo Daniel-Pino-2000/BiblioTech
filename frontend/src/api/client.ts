@@ -7,6 +7,32 @@
 const API_URL = import.meta.env.VITE_API_URL || "http://localhost:8000";
 const TOKEN_KEY = "bibliotech_token";
 
+/*
+ * The hosted API runs on a free tier that sleeps when idle, so the first
+ * request after a quiet spell can take up to a minute. Requests slower than
+ * SLOW_REQUEST_MS are counted here so the UI can explain the wait
+ * (see components/ApiWakeNotice).
+ */
+const SLOW_REQUEST_MS = 3000;
+let slowRequests = 0;
+const slowListeners = new Set<() => void>();
+
+export function subscribeToSlowRequests(listener: () => void): () => void {
+  slowListeners.add(listener);
+  return () => {
+    slowListeners.delete(listener);
+  };
+}
+
+export function hasSlowRequests(): boolean {
+  return slowRequests > 0;
+}
+
+function changeSlowRequests(delta: number) {
+  slowRequests += delta;
+  slowListeners.forEach((listener) => listener());
+}
+
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
 }
@@ -71,11 +97,23 @@ export async function apiRequest<T>(path: string, options: RequestOptions = {}):
     if (token) headers["Authorization"] = `Bearer ${token}`;
   }
 
-  const res = await fetch(`${API_URL}${path}${buildQuery(params)}`, {
-    method,
-    headers,
-    body: form ? (body as string) : body !== undefined ? JSON.stringify(body) : undefined,
-  });
+  let markedSlow = false;
+  const slowTimer = setTimeout(() => {
+    markedSlow = true;
+    changeSlowRequests(1);
+  }, SLOW_REQUEST_MS);
+
+  let res: Response;
+  try {
+    res = await fetch(`${API_URL}${path}${buildQuery(params)}`, {
+      method,
+      headers,
+      body: form ? (body as string) : body !== undefined ? JSON.stringify(body) : undefined,
+    });
+  } finally {
+    clearTimeout(slowTimer);
+    if (markedSlow) changeSlowRequests(-1);
+  }
 
   if (!res.ok) {
     throw new ApiError(res.status, await parseError(res));

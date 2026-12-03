@@ -1,6 +1,13 @@
-from sqlalchemy.orm import relationship
-from sqlalchemy import Boolean, Column, Integer, String
+from typing import TYPE_CHECKING
+
+from sqlalchemy import String
+from sqlalchemy.orm import Mapped, mapped_column, relationship
+
 from app.database import Base
+
+if TYPE_CHECKING:
+    from app.models.credit_card import CreditCard
+
 
 class User(Base):
     """An account. is_admin gates catalog-write routes; there's no signup
@@ -8,25 +15,23 @@ class User(Base):
 
     __tablename__ = "users"
 
-    id = Column(Integer, primary_key=True, autoincrement=True)
+    id: Mapped[int] = mapped_column(primary_key=True, autoincrement=True)
 
     # Unique username used for login/identification
-    username = Column(String(50), nullable=False, unique=True, index=True)
+    username: Mapped[str] = mapped_column(String(50), unique=True, index=True)
 
     # Bcrypt password hash (never store or return the raw password)
-    hashed_password = Column(String(255), nullable=False)
+    hashed_password: Mapped[str] = mapped_column(String(255))
 
     # Grants access to admin-only endpoints (catalog management)
-    is_admin = Column(Boolean, nullable=False, default=False)
+    is_admin: Mapped[bool] = mapped_column(default=False)
 
     # Optional user information
-    name = Column(String(100))
-    email = Column(String(100))
-    address = Column(String(255))
-    
-    # Optional user information
-    credit_cards = relationship(
-        "CreditCard",
+    name: Mapped[str | None] = mapped_column(String(100))
+    email: Mapped[str | None] = mapped_column(String(100))
+    address: Mapped[str | None] = mapped_column(String(255))
+
+    credit_cards: Mapped[list["CreditCard"]] = relationship(
         back_populates="user",
-        cascade="all, delete-orphan"
+        cascade="all, delete-orphan",
     )

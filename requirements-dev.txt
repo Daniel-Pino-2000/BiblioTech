@@ -1,0 +1,11 @@
+# Everything needed to test and type-check locally and in CI.
+-r requirements.txt
+
+# Testing
+pytest==8.3.4
+httpx==0.28.1
+
+# Type checking
+mypy==2.4.1
+types-python-jose==3.5.0.20260408
+types-passlib==1.7.7.20260211

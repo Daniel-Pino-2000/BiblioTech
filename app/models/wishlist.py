@@ -1,5 +1,8 @@
-from sqlalchemy import Column, Integer, ForeignKey, String
+from sqlalchemy import ForeignKey, String
+from sqlalchemy.orm import Mapped, mapped_column
+
 from app.database import Base
+
 
 class Wishlist(Base):
     """A named list of books. Capped at 3 per user (enforced in wishlist_service,
@@ -7,6 +10,9 @@ class Wishlist(Base):
 
     __tablename__ = "wishlists"
 
-    id = Column(Integer, primary_key=True, index=True)
-    user_id = Column(Integer, ForeignKey("users.id", ondelete="CASCADE"))
-    name = Column(String(100), nullable=False)
+    id: Mapped[int] = mapped_column(primary_key=True, index=True)
+    # Always set by the app; nullable=True matches the initial migration.
+    user_id: Mapped[int] = mapped_column(
+        ForeignKey("users.id", ondelete="CASCADE"), nullable=True
+    )
+    name: Mapped[str] = mapped_column(String(100))

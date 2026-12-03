@@ -12,7 +12,9 @@ from app import models  # noqa: F401  (registers all model classes on Base.metad
 # this is the Alembic Config object, which provides
 # access to the values within the .ini file in use.
 config = context.config
-config.set_main_option("sqlalchemy.url", DATABASE_URL)
+# Escape "%" because Alembic's config is a ConfigParser, which would otherwise
+# treat URL-encoded characters in a password (e.g. %40) as interpolation.
+config.set_main_option("sqlalchemy.url", DATABASE_URL.replace("%", "%%"))
 
 # Interpret the config file for Python logging.
 # This line sets up loggers basically.

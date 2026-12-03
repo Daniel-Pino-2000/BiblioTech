@@ -129,6 +129,16 @@ a {
   width: 100%;
 }
 
+/* Shown while a request waits on the free-tier API waking up */
+.wake-notice {
+  background: #fdf3e7;
+  color: #7a4a1f;
+  border-bottom: 1px solid var(--color-border);
+  padding: 0.6rem 2rem;
+  font-size: 0.85rem;
+  text-align: center;
+}
+
 /* Layout */
 .app-main {
   flex: 1;
@@ -478,6 +488,20 @@ a {
   font-size: 0.95rem;
   font-weight: 400;
   color: var(--color-text);
+}
+
+.demo-login {
+  border-top: 1px solid var(--color-border);
+  padding-top: 0.9rem;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+}
+
+.demo-login p {
+  margin: 0;
+  font-size: 0.85rem;
+  color: var(--color-text-muted);
 }
 
 .auth-footer {
