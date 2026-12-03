@@ -9,6 +9,12 @@ production-shaped portfolio project: authenticated/authorized REST API, automate
 type checking with mypy, versioned database migrations, a Docker image, CI, and a hosted
 demo (Render + TiDB Cloud, see [Deployment](#deployment)).
 
+**Live demo:** [bibliotech-demo.onrender.com](https://bibliotech-demo.onrender.com) ·
+**API docs:** [bibliotech-api-l96n.onrender.com/docs](https://bibliotech-api-l96n.onrender.com/docs)
+· Log in with the shared demo account (`demo` / `bibliotech-demo`) or the one-click button
+on the login page. The free API sleeps when idle, so the first request can take about a
+minute.
+
 For a from-first-principles walkthrough of how and why this project is built the way it
 is — REST design, auth vs. authorization, migrations, testing strategy, a Docker primer,
 and a playbook for building something similar yourself — see
@@ -211,8 +217,8 @@ The hosted demo costs $0/month:
 
 | Piece | Host | Notes |
 |---|---|---|
-| Frontend | Render static site (`bibliotech-demo`) | Built from `frontend/` with `VITE_API_URL` pointing at the API |
-| API | Render free web service (`bibliotech-api`) | Built from the `Dockerfile`; health check on `/health` |
+| Frontend | Render static site (`bibliotech-demo`, [bibliotech-demo.onrender.com](https://bibliotech-demo.onrender.com)) | Built from `frontend/` with `VITE_API_URL` pointing at the API |
+| API | Render free web service (`bibliotech-api`, [bibliotech-api-l96n.onrender.com](https://bibliotech-api-l96n.onrender.com/docs)) | Built from the `Dockerfile`; health check on `/health` |
 | Database | TiDB Cloud Starter | MySQL-compatible, so the same SQLAlchemy/PyMySQL code and migrations |
 
 Both Render services are defined in [`render.yaml`](render.yaml) (a Render Blueprint), so
